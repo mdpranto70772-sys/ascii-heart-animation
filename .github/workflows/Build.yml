@@ -1,0 +1,57 @@
+name: Build EXE
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: bash
+        run: |
+          pip install numpy opencv-python pillow pyinstaller matplotlib
+          python - <<'EOF'
+          import glob, shutil, os, matplotlib
+          src = [p for p in glob.glob('**/*.py', recursive=True) if 'def render(t)' in open(p, encoding='utf-8', errors='ignore').read()]
+          assert src, 'animation code not found'
+          if os.path.normpath(src[0]) != 'heart_ascii.py':
+              shutil.copy(src[0], 'heart_ascii.py')
+          for f in ['DejaVuSansMono.ttf', 'DejaVuSansMono-Bold.ttf', 'DejaVuSans-Bold.ttf']:
+              shutil.copy(os.path.join(matplotlib.get_data_path(), 'fonts', 'ttf', f), f)
+          EOF
+          cat > play.py <<'EOF'
+          import os, sys, time
+
+          # fonts are bundled inside the EXE
+          os.chdir(getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__))))
+
+          import cv2
+          import numpy as np
+
+          NAME = 'I love you'
+          cv2.namedWindow(NAME, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+          cv2.resizeWindow(NAME, 654, 640)
+          screen = np.zeros((704, 720, 3), np.uint8)
+          cv2.putText(screen, 'Loading...', (270, 350), cv2.FONT_HERSHEY_SIMPLEX, 1, (160, 110, 255), 2)
+          cv2.imshow(NAME, screen)
+          cv2.waitKey(100)
+
+          import heart_ascii as heart
+
+          start = time.time()
+          while True:
+              t = (time.time() - start) % heart.DUR  # loops forever
+              cv2.imshow(NAME, heart.render(t)[:, :, ::-1])
+              key = cv2.waitKey(1) & 0xFF
+              if key == 27 or cv2.getWindowProperty(NAME, cv2.WND_PROP_VISIBLE) < 1:
+                  break
+          cv2.destroyAllWindows()
+          EOF
+          pyinstaller --onefile --noconsole --name ILoveYou --exclude-module matplotlib --add-data "DejaVuSansMono.ttf;." --add-data "DejaVuSansMono-Bold.ttf;." --add-data "DejaVuSans-Bold.ttf;." play.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ILoveYou-exe
+          path: dist/ILoveYou.exe
