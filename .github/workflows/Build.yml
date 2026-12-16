@@ -17,8 +17,10 @@ jobs:
           import glob, shutil, os, matplotlib
           src = [p for p in glob.glob('**/*.py', recursive=True) if 'def render(t)' in open(p, encoding='utf-8', errors='ignore').read()]
           assert src, 'animation code not found'
-          if os.path.normpath(src[0]) != 'heart_ascii.py':
-              shutil.copy(src[0], 'heart_ascii.py')
+          code = open(src[0], encoding='utf-8').read()
+          assert 'for p in cands:' in code, 'font lookup not found'
+          code = code.replace('for p in cands:', 'for p in cands + tuple(os.path.basename(c) for c in cands):')
+          open('heart_ascii.py', 'w', encoding='utf-8').write(code)
           for f in ['DejaVuSansMono.ttf', 'DejaVuSansMono-Bold.ttf', 'DejaVuSans-Bold.ttf']:
               shutil.copy(os.path.join(matplotlib.get_data_path(), 'fonts', 'ttf', f), f)
           EOF
